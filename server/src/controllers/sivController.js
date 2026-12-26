@@ -1,7 +1,7 @@
 const db = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
+const { nextSequenceCode } = require('../utils/idGenerator');
 
-/** SQLite-safe insert that returns the created row */
 async function insertAndFetch(table, data, idField = 'id') {
   const id = data[idField] || uuidv4();
   const row = { ...data, [idField]: id };
@@ -9,7 +9,6 @@ async function insertAndFetch(table, data, idField = 'id') {
   return db(table).where({ [idField]: id }).first();
 }
 
-/** SQLite-safe update that returns the updated row */
 async function updateAndFetch(table, where, data) {
   await db(table).where(where).update(data);
   return db(table).where(where).first();
@@ -38,10 +37,12 @@ exports.getAll = async (req, res) => {
 
     const total = await q.clone().count('store_issue_vouchers.id as c').first();
     const data = await paginate(
-      q.leftJoin('users as creator', 'store_issue_vouchers.created_by', 'creator.id')
+      q
+        .leftJoin('users as creator', 'store_issue_vouchers.created_by', 'creator.id')
         .select('store_issue_vouchers.*', 'creator.name as created_by_name')
         .orderBy('store_issue_vouchers.created_at', 'desc'),
-      page, limit
+      page,
+      limit
     );
 
     res.json({ data, total: +total.c });
@@ -62,11 +63,7 @@ exports.getOne = async (req, res) => {
 
     if (!siv) return res.status(404).json({ error: 'SIV not found' });
 
-    let material = null;
-    if (siv.material_id) {
-      material = await db('materials').where({ id: siv.material_id }).first();
-    }
-
+    const material = siv.material_id ? await db('materials').where({ id: siv.material_id }).first() : null;
     const history = await db('audit_logs')
       .where({ entity_type: 'siv', entity_id: siv.id })
       .orderBy('timestamp', 'desc')
@@ -83,10 +80,9 @@ exports.getOne = async (req, res) => {
 exports.create = async (req, res) => {
   try {
     const orgId = req.user.org_id;
-    const count = await db('store_issue_vouchers').where({ org_id: orgId }).count('id as c').first();
-    const sivNumber = `SIV-${new Date().getFullYear()}-${String(+count.c + 1).padStart(4, '0')}`;
+    const prefix = `SIV-${new Date().getFullYear()}-`;
+    const sivNumber = await nextSequenceCode(db, 'store_issue_vouchers', 'siv_number', orgId, prefix, 4);
 
-    // Denormalize material name
     let materialName = req.body.material_name || '';
     if (req.body.material_id && !materialName) {
       const material = await db('materials').where({ id: req.body.material_id }).first();
@@ -100,17 +96,20 @@ exports.create = async (req, res) => {
       material_id: req.body.material_id || null,
       material_name: materialName,
       department: req.body.department || '',
-      requested_by: req.body.requested_by || '',
+      requested_by: req.body.requested_by || req.user.name,
       approved_by: null,
       approved_by_name: null,
-      quantity_issued: req.body.quantity_issued || 0,
+      quantity_issued: Number(req.body.quantity_issued || 0),
       date_issued: null,
       remarks: req.body.remarks || '',
       status: 'pending',
       created_by: req.user.id,
     });
 
-    if (req.io) req.io.to(`org-${orgId}`).emit('siv-created', siv);
+    if (req.io) {
+      req.io.to(`org-${orgId}`).emit('siv-created', siv);
+      req.io.to(`org-${orgId}`).emit('dashboard-updated', { type: 'siv', action: 'created' });
+    }
 
     res.status(201).json(siv);
   } catch (e) {
@@ -123,24 +122,24 @@ exports.create = async (req, res) => {
 exports.update = async (req, res) => {
   try {
     const existing = await db('store_issue_vouchers')
-      .where({ id: req.params.id, org_id: req.user.org_id }).first();
+      .where({ id: req.params.id, org_id: req.user.org_id })
+      .first();
     if (!existing) return res.status(404).json({ error: 'SIV not found' });
 
     req._prevValue = existing;
+    const allowed = ['material_id', 'department', 'requested_by', 'quantity_issued', 'remarks'];
+    const updateData = { updated_at: new Date().toISOString() };
+    for (const k of allowed) {
+      if (req.body[k] !== undefined) updateData[k] = req.body[k];
+    }
 
-    const updateData = { ...req.body, updated_at: new Date().toISOString() };
     if (req.body.material_id && req.body.material_id !== existing.material_id) {
       const material = await db('materials').where({ id: req.body.material_id }).first();
       if (material) updateData.material_name = material.name;
     }
 
-    delete updateData.id;
-    delete updateData.org_id;
-    delete updateData.siv_number;
-    delete updateData.created_by;
-    delete updateData.created_at;
-
     const siv = await updateAndFetch('store_issue_vouchers', { id: req.params.id }, updateData);
+    if (req.io) req.io.to(`org-${req.user.org_id}`).emit('dashboard-updated', { type: 'siv', action: 'updated' });
     res.json(siv);
   } catch (e) {
     console.error('SIV update error:', e);
@@ -152,7 +151,8 @@ exports.update = async (req, res) => {
 exports.approve = async (req, res) => {
   try {
     const existing = await db('store_issue_vouchers')
-      .where({ id: req.params.id, org_id: req.user.org_id }).first();
+      .where({ id: req.params.id, org_id: req.user.org_id })
+      .first();
     if (!existing) return res.status(404).json({ error: 'SIV not found' });
     if (existing.status !== 'pending') {
       return res.status(400).json({ error: `Cannot approve SIV with status "${existing.status}"` });
@@ -167,20 +167,24 @@ exports.approve = async (req, res) => {
       updated_at: new Date().toISOString(),
     });
 
-    // Notify SIV creator
-    await db('notifications').insert({
-      id: uuidv4(),
-      org_id: req.user.org_id,
-      user_id: existing.created_by,
-      type: 'siv_approved',
-      title: 'SIV Approved',
-      body: `${existing.siv_number} has been approved by ${req.user.name}`,
-      entity_type: 'siv',
-      entity_id: existing.id,
-      is_read: false,
-    });
+    if (existing.created_by) {
+      await db('notifications').insert({
+        id: uuidv4(),
+        org_id: req.user.org_id,
+        user_id: existing.created_by,
+        type: 'siv_approved',
+        title: 'SIV Approved',
+        body: `${existing.siv_number} has been approved by ${req.user.name}`,
+        entity_type: 'siv',
+        entity_id: existing.id,
+        is_read: false,
+      }).catch(() => {});
+    }
 
-    if (req.io) req.io.to(`org-${req.user.org_id}`).emit('siv-approved', siv);
+    if (req.io) {
+      req.io.to(`org-${req.user.org_id}`).emit('siv-approved', siv);
+      req.io.to(`org-${req.user.org_id}`).emit('dashboard-updated', { type: 'siv', action: 'approved' });
+    }
 
     res.json(siv);
   } catch (e) {
@@ -189,33 +193,77 @@ exports.approve = async (req, res) => {
   }
 };
 
+// ─── Reject SIV ───────────────────────────────────────────────────────────────
+exports.reject = async (req, res) => {
+  try {
+    const existing = await db('store_issue_vouchers')
+      .where({ id: req.params.id, org_id: req.user.org_id })
+      .first();
+    if (!existing) return res.status(404).json({ error: 'SIV not found' });
+    if (existing.status !== 'pending') {
+      return res.status(400).json({ error: `Cannot reject SIV with status "${existing.status}"` });
+    }
+
+    req._prevValue = existing;
+    const reason = String(req.body.reason || 'Rejected by administrator').trim();
+
+    const siv = await updateAndFetch('store_issue_vouchers', { id: req.params.id }, {
+      status: 'rejected',
+      approved_by: req.user.id,
+      approved_by_name: req.user.name,
+      rejection_reason: reason,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (existing.created_by) {
+      await db('notifications').insert({
+        id: uuidv4(),
+        org_id: req.user.org_id,
+        user_id: existing.created_by,
+        type: 'siv_rejected',
+        title: 'SIV Rejected',
+        body: `${existing.siv_number} was rejected by ${req.user.name}: ${reason}`,
+        entity_type: 'siv',
+        entity_id: existing.id,
+        is_read: false,
+      }).catch(() => {});
+    }
+
+    if (req.io) req.io.to(`org-${req.user.org_id}`).emit('dashboard-updated', { type: 'siv', action: 'rejected' });
+    res.json(siv);
+  } catch (e) {
+    console.error('SIV reject error:', e);
+    res.status(500).json({ error: 'Failed to reject SIV' });
+  }
+};
+
 // ─── Issue SIV (deducts inventory) ────────────────────────────────────────────
 exports.issue = async (req, res) => {
   try {
     const existing = await db('store_issue_vouchers')
-      .where({ id: req.params.id, org_id: req.user.org_id }).first();
+      .where({ id: req.params.id, org_id: req.user.org_id })
+      .first();
     if (!existing) return res.status(404).json({ error: 'SIV not found' });
     if (existing.status !== 'approved') {
       return res.status(400).json({ error: `SIV must be approved before issuing. Current status: "${existing.status}"` });
     }
 
-    // Check material stock
     const material = await db('materials').where({ id: existing.material_id }).first();
     if (!material) return res.status(404).json({ error: 'Linked material not found' });
     if (+material.quantity < +existing.quantity_issued) {
-      return res.status(400).json({ error: `Insufficient stock. Available: ${material.quantity} ${material.unit}, Requested: ${existing.quantity_issued}` });
+      return res.status(400).json({
+        error: `Insufficient stock. Available: ${material.quantity} ${material.unit}, Requested: ${existing.quantity_issued}`,
+      });
     }
 
     req._prevValue = existing;
 
-    // Deduct inventory
     const newQty = +material.quantity - +existing.quantity_issued;
     await db('materials').where({ id: existing.material_id }).update({
       quantity: newQty,
       total_value: newQty * +material.cost,
     });
 
-    // Create inventory transaction
     await db('inventory_transactions').insert({
       id: uuidv4(),
       org_id: req.user.org_id,
@@ -227,14 +275,12 @@ exports.issue = async (req, res) => {
       created_by: req.user.id,
     });
 
-    // Update SIV
     const siv = await updateAndFetch('store_issue_vouchers', { id: req.params.id }, {
       status: 'issued',
       date_issued: new Date().toISOString().split('T')[0],
       updated_at: new Date().toISOString(),
     });
 
-    // Low stock notification
     if (newQty <= +material.min_stock_level && +material.min_stock_level > 0) {
       await db('notifications').insert({
         id: uuidv4(),
@@ -246,10 +292,13 @@ exports.issue = async (req, res) => {
         entity_type: 'material',
         entity_id: material.id,
         is_read: false,
-      });
+      }).catch(() => {});
     }
 
-    if (req.io) req.io.to(`org-${req.user.org_id}`).emit('siv-issued', siv);
+    if (req.io) {
+      req.io.to(`org-${req.user.org_id}`).emit('siv-issued', siv);
+      req.io.to(`org-${req.user.org_id}`).emit('dashboard-updated', { type: 'siv', action: 'issued' });
+    }
 
     res.json(siv);
   } catch (e) {
@@ -262,7 +311,8 @@ exports.issue = async (req, res) => {
 exports.deleteSIV = async (req, res) => {
   try {
     const existing = await db('store_issue_vouchers')
-      .where({ id: req.params.id, org_id: req.user.org_id }).first();
+      .where({ id: req.params.id, org_id: req.user.org_id })
+      .first();
     if (!existing) return res.status(404).json({ error: 'SIV not found' });
     if (existing.status === 'issued') {
       return res.status(400).json({ error: 'Cannot delete an issued SIV' });
@@ -270,6 +320,7 @@ exports.deleteSIV = async (req, res) => {
 
     req._prevValue = existing;
     await db('store_issue_vouchers').where({ id: req.params.id }).delete();
+    if (req.io) req.io.to(`org-${req.user.org_id}`).emit('dashboard-updated', { type: 'siv', action: 'deleted' });
     res.json({ message: 'SIV deleted successfully' });
   } catch (e) {
     console.error('SIV delete error:', e);

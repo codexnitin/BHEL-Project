@@ -6,8 +6,8 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "migrate": "knex migrate:latest --knexfile src/config/knexfile.js",
-    "seed": "knex seed:run --knexfile src/config/knexfile.js"
+    "migrate": "knex migrate:latest --knexfile knexfile.js",
+    "seed": "knex seed:run --knexfile knexfile.js"
   },
   "keywords": [],
   "author": "SMIMP",
@@ -18,12 +18,12 @@
   "dependencies": {
     "archiver": "^8.0.0",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^12.10.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "express-validator": "^7.3.2",
+    "google-auth-library": "^11.4.1",
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.3",
     "knex": "^3.2.10",
@@ -35,5 +35,8 @@
     "pg-mem": "^3.0.14",
     "socket.io": "^4.8.3",
     "uuid": "^14.0.0"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^12.10.0"
   }
 }
