@@ -1,15 +1,27 @@
 import { useState, useEffect, useCallback } from 'react';
+import {
+  Bell,
+  AlertTriangle,
+  XCircle,
+  ShieldCheck,
+  Package,
+  CheckCircle2,
+  Truck,
+  CheckCheck,
+} from 'lucide-react';
 import { notificationsService } from '../../services/api';
 import { formatDistanceToNow } from 'date-fns';
 import toast from 'react-hot-toast';
 
 const TYPE_CONFIG = {
-  low_stock: { icon: '⚠️', color: 'var(--warning)' },
-  inspection_failed: { icon: '❌', color: 'var(--danger)' },
-  inspection_pending: { icon: '🔬', color: 'var(--secondary)' },
-  po_received: { icon: '📦', color: 'var(--accent)' },
-  approval_done: { icon: '✅', color: 'var(--accent)' },
-  material_received: { icon: '🚚', color: 'var(--info)' },
+  low_stock:          { icon: AlertTriangle, color: 'var(--warning)' },
+  inspection_failed:  { icon: XCircle,       color: 'var(--danger)' },
+  inspection_pending: { icon: ShieldCheck,   color: 'var(--info)' },
+  po_received:        { icon: Package,       color: 'var(--accent)' },
+  approval_done:      { icon: CheckCircle2,  color: 'var(--accent)' },
+  material_received:  { icon: Truck,         color: 'var(--info)' },
+  siv_approved:       { icon: CheckCircle2,  color: 'var(--accent)' },
+  siv_rejected:       { icon: XCircle,       color: 'var(--danger)' },
 };
 
 export default function NotificationsPage() {
@@ -30,90 +42,93 @@ export default function NotificationsPage() {
 
   const markRead = async (id) => {
     await notificationsService.markRead(id);
-    setNotifications(notifications.map(n => n.id === id ? { ...n, is_read: true } : n));
-    setUnread(u => Math.max(0, u - 1));
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+    setUnread((u) => Math.max(0, u - 1));
   };
 
   const markAllRead = async () => {
     await notificationsService.markAllRead();
-    setNotifications(notifications.map(n => ({ ...n, is_read: true })));
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     setUnread(0);
-    toast.success('All notifications marked as read');
+    toast.success('All marked as read');
   };
 
-  const unreadList = notifications.filter(n => !n.is_read);
-  const readList = notifications.filter(n => n.is_read);
+  const unreadList = notifications.filter((n) => !n.is_read);
+  const readList = notifications.filter((n) => n.is_read);
 
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">🔔 Notifications</h1>
+          <h1 className="page-title"><Bell size={20} /> Notifications</h1>
           <p className="page-subtitle">{unread} unread · {notifications.length} total</p>
         </div>
         <div className="page-actions">
-          {unread > 0 && <button className="btn btn-secondary" onClick={markAllRead} id="mark-all-read-btn">✓ Mark All Read</button>}
+          {unread > 0 && <button className="btn btn-secondary" onClick={markAllRead} id="mark-all-read-btn"><CheckCheck size={14} /> Mark All Read</button>}
         </div>
       </div>
 
       {loading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {[...Array(5)].map((_, i) => <div key={i} className="skeleton" style={{ height: 72 }} />)}
+          {[...Array(5)].map((_, i) => <div key={i} className="skeleton" style={{ height: 68 }} />)}
         </div>
       ) : notifications.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: 'var(--space-16)' }}>
-          <div style={{ fontSize: 64, marginBottom: 'var(--space-4)' }}>🔔</div>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>No notifications</div>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>You're all caught up!</div>
+        <div className="card" style={{ textAlign: 'center', padding: 56 }}>
+          <Bell size={34} style={{ color: 'var(--text-muted)', opacity: 0.5, marginBottom: 10 }} />
+          <div style={{ fontWeight: 600, fontSize: 14 }}>All caught up</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>No notifications to show.</div>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {unreadList.length > 0 && (
             <div>
-              <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 'var(--space-3)' }}>Unread ({unreadList.length})</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+              <div style={{ fontWeight: 600, fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Unread ({unreadList.length})</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {unreadList.map((n) => {
-                  const cfg = TYPE_CONFIG[n.type] || { icon: '🔔', color: 'var(--primary-light)' };
+                  const cfg = TYPE_CONFIG[n.type] || { icon: Bell, color: 'var(--text)' };
+                  const Icon = cfg.icon;
                   return (
-                    <div key={n.id} className="card"
-                      style={{ padding: 'var(--space-4)', cursor: 'pointer', border: `1px solid ${cfg.color}44`, background: `${cfg.color}08` }}
-                      onClick={() => markRead(n.id)}
-                      id={`notif-${n.id}`}
-                    >
-                      <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 'var(--radius-md)', background: `${cfg.color}22`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>{cfg.icon}</div>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>{n.title}</div>
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, marginLeft: 8 }}>{formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}</div>
-                          </div>
-                          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>{n.body}</div>
-                        </div>
-                        <div style={{ width: 8, height: 8, borderRadius: '50%', background: cfg.color, flexShrink: 0, marginTop: 4 }} />
+                    <div key={n.id} className="action-row" style={{ cursor: 'pointer', borderColor: 'var(--border-light)' }} onClick={() => markRead(n.id)}>
+                      <div style={{ width: 32, height: 32, borderRadius: 7, background: 'var(--surface-2)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: cfg.color, flexShrink: 0 }}>
+                        <Icon size={15} />
                       </div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                          <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--text)' }}>{n.title}</div>
+                          <div className="font-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)', flexShrink: 0 }}>
+                            {n.created_at ? formatDistanceToNow(new Date(n.created_at), { addSuffix: true }) : ''}
+                          </div>
+                        </div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>{n.body}</div>
+                      </div>
+                      <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--accent)', flexShrink: 0 }} />
                     </div>
                   );
                 })}
               </div>
             </div>
           )}
+
           {readList.length > 0 && (
             <div>
-              <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 'var(--space-3)' }}>Read ({readList.length})</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+              <div style={{ fontWeight: 600, fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Earlier ({readList.length})</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {readList.map((n) => {
-                  const cfg = TYPE_CONFIG[n.type] || { icon: '🔔', color: 'var(--text-muted)' };
+                  const cfg = TYPE_CONFIG[n.type] || { icon: Bell, color: 'var(--text-muted)' };
+                  const Icon = cfg.icon;
                   return (
-                    <div key={n.id} className="card" style={{ padding: 'var(--space-4)', opacity: 0.7 }}>
-                      <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-                        <div style={{ width: 36, height: 36, borderRadius: 'var(--radius-md)', background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flexShrink: 0 }}>{cfg.icon}</div>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--text)' }}>{n.title}</div>
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}</div>
+                    <div key={n.id} className="action-row" style={{ opacity: 0.72 }}>
+                      <div style={{ width: 30, height: 30, borderRadius: 7, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', flexShrink: 0 }}>
+                        <Icon size={14} />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                          <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--text)' }}>{n.title}</div>
+                          <div className="font-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                            {n.created_at ? formatDistanceToNow(new Date(n.created_at), { addSuffix: true }) : ''}
                           </div>
-                          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{n.body}</div>
                         </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{n.body}</div>
                       </div>
                     </div>
                   );

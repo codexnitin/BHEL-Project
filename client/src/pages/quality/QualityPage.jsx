@@ -1,10 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
+import { ShieldCheck, Plus, CheckCircle2, XCircle, Clock, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { qualityService, materialsService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 
 const RESULTS = ['pending', 'pass', 'fail', 'conditional'];
+
+const RESULT_CONFIG = {
+  pass:        { label: 'Pass',        color: 'var(--accent)',    bg: 'var(--accent-glow)',   icon: CheckCircle2 },
+  fail:        { label: 'Fail',        color: 'var(--danger)',    bg: 'var(--danger-glow)',   icon: XCircle },
+  pending:     { label: 'Pending',     color: 'var(--warning)',   bg: 'var(--warning-glow)',  icon: Clock },
+  conditional: { label: 'Conditional', color: 'var(--secondary)', bg: 'rgba(139,92,246,.14)', icon: AlertTriangle },
+};
 
 function InspectionModal({ materials, onClose, onSaved }) {
   const [form, setForm] = useState({ material_id: '', notes: '', quantity_inspected: '', quantity_passed: '', quantity_failed: '' });
@@ -26,14 +34,14 @@ function InspectionModal({ materials, onClose, onSaved }) {
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <div className="modal-header"><h2 className="modal-title">🔬 New Inspection</h2><button className="modal-close" onClick={onClose}>✕</button></div>
+        <div className="modal-header"><h2 className="modal-title"><ShieldCheck size={18} /> New Inspection</h2><button className="modal-close" onClick={onClose}><X size={16} /></button></div>
         <form onSubmit={handleSubmit}>
-          <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="form-group">
               <label className="form-label required">Material</label>
               <select className="form-select" value={form.material_id} onChange={(e) => setForm({ ...form, material_id: e.target.value })} id="insp-material">
                 <option value="">— Select Material —</option>
-                {materials.map(m => <option key={m.id} value={m.id}>{m.name} ({m.material_id})</option>)}
+                {materials.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.material_id})</option>)}
               </select>
             </div>
             <div className="form-row">
@@ -45,7 +53,7 @@ function InspectionModal({ materials, onClose, onSaved }) {
           </div>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? <><div className="spinner" />Creating…</> : 'Create Inspection'}</button>
+            <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? 'Creating…' : 'Create Inspection'}</button>
           </div>
         </form>
       </div>
@@ -72,19 +80,33 @@ function ResultUpdateModal({ inspection, onClose, onSaved }) {
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <div className="modal-header"><h2 className="modal-title">✅ Update Result — {inspection.inspection_number}</h2><button className="modal-close" onClick={onClose}>✕</button></div>
+        <div className="modal-header"><h2 className="modal-title"><ShieldCheck size={18} /> Update Result — {inspection.inspection_number}</h2><button className="modal-close" onClick={onClose}><X size={16} /></button></div>
         <form onSubmit={handleSubmit}>
-          <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 'var(--space-3)' }}>
-              {RESULTS.map((r) => (
-                <button key={r} type="button"
-                  style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', border: `2px solid ${result === r ? (r === 'pass' ? 'var(--accent)' : r === 'fail' ? 'var(--danger)' : r === 'conditional' ? 'var(--warning)' : 'var(--primary)') : 'var(--border)'}`, background: result === r ? 'var(--surface-2)' : 'transparent', cursor: 'pointer', color: 'var(--text)', fontWeight: 600, fontSize: 14, textTransform: 'capitalize' }}
-                  onClick={() => setResult(r)}
-                  id={`result-${r}`}
-                >
-                  {r === 'pass' ? '✅' : r === 'fail' ? '❌' : r === 'pending' ? '⏳' : '⚠️'} {r}
-                </button>
-              ))}
+          <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 10 }}>
+              {RESULTS.map((r) => {
+                const cfg = RESULT_CONFIG[r];
+                const Icon = cfg.icon;
+                const active = result === r;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                      padding: 12, borderRadius: 10,
+                      border: `1.5px solid ${active ? cfg.color : 'var(--border)'}`,
+                      background: active ? cfg.bg : 'var(--surface-2)',
+                      cursor: 'pointer', color: active ? cfg.color : 'var(--text)',
+                      fontWeight: 600, fontSize: 13.5,
+                    }}
+                    onClick={() => setResult(r)}
+                    id={`result-${r}`}
+                  >
+                    <Icon size={16} /> {cfg.label}
+                  </button>
+                );
+              })}
             </div>
             <div className="form-group"><label className="form-label">Notes / Findings</label><textarea className="form-textarea" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
           </div>
@@ -101,49 +123,62 @@ function ResultUpdateModal({ inspection, onClose, onSaved }) {
 export default function QualityPage() {
   const { canManage } = useAuth();
   const [inspections, setInspections] = useState([]);
+  const [allCounts, setAllCounts] = useState({ pass: 0, fail: 0, pending: 0, conditional: 0 });
   const [total, setTotal] = useState(0);
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [modal, setModal] = useState(null);
+  const [modal, setModal] = useState(false);
   const [updateModal, setUpdateModal] = useState(null);
   const [resultFilter, setResultFilter] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await qualityService.getInspections({ result: resultFilter, limit: 50 });
+      const [{ data }, { data: full }] = await Promise.all([
+        qualityService.getInspections({ result: resultFilter, limit: 50 }),
+        qualityService.getInspections({ limit: 200 }),
+      ]);
       setInspections(data.data || []);
       setTotal(data.total || 0);
+      const counts = { pass: 0, fail: 0, pending: 0, conditional: 0 };
+      (full.data || []).forEach((item) => { if (counts[item.result] !== undefined) counts[item.result]++; });
+      setAllCounts(counts);
     } catch {} finally { setLoading(false); }
   }, [resultFilter]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { materialsService.getAll({ limit: 200 }).then(({ data }) => setMaterials(data.data || [])).catch(() => {}); }, []);
 
-  const RESULT_CONFIG = { pass: { label: '✅ Pass', color: 'var(--accent)', bg: 'var(--accent-glow)' }, fail: { label: '❌ Fail', color: 'var(--danger)', bg: 'var(--danger-glow)' }, pending: { label: '⏳ Pending', color: 'var(--warning)', bg: 'hsla(38,92%,58%,.15)' }, conditional: { label: '⚠️ Conditional', color: 'var(--secondary)', bg: 'hsla(280,70%,60%,.15)' } };
-
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">✅ Quality Management</h1>
-          <p className="page-subtitle">{total} inspection records</p>
+          <h1 className="page-title"><ShieldCheck size={22} /> Quality Control</h1>
+          <p className="page-subtitle">{total} inspection record{total !== 1 ? 's' : ''}</p>
         </div>
         <div className="page-actions">
-          {canManage() && <button className="btn btn-primary" onClick={() => setModal(true)} id="new-inspection-btn">+ New Inspection</button>}
+          {canManage() && <button className="btn btn-primary" onClick={() => setModal(true)} id="new-inspection-btn"><Plus size={16} /> New Inspection</button>}
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="kpi-grid" style={{ marginBottom: 'var(--space-5)' }}>
+      <div className="kpi-grid">
         {['pass', 'fail', 'pending', 'conditional'].map((r) => {
-          const count = inspections.filter(i => i.result === r).length;
           const cfg = RESULT_CONFIG[r];
+          const Icon = cfg.icon;
+          const active = resultFilter === r;
           return (
-            <div key={r} className="card" style={{ cursor: 'pointer', borderColor: resultFilter === r ? cfg.color : 'var(--border)' }} onClick={() => setResultFilter(resultFilter === r ? '' : r)}>
-              <div style={{ fontSize: 28, marginBottom: 8 }}>{cfg.label.split(' ')[0]}</div>
-              <div style={{ fontSize: 28, fontWeight: 800, color: cfg.color }}>{count}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'capitalize' }}>{r} inspections</div>
+            <div
+              key={r}
+              className="kpi-card clickable"
+              style={{ '--kpi-color': cfg.color, '--kpi-color-bg': cfg.bg, borderColor: active ? cfg.color : undefined }}
+              onClick={() => setResultFilter(active ? '' : r)}
+            >
+              <div className="kpi-header">
+                <span className="kpi-label">{cfg.label}</span>
+                <div className="kpi-icon"><Icon size={17} /></div>
+              </div>
+              <div className="kpi-value" style={{ color: cfg.color }}>{allCounts[r]}</div>
+              <div className="kpi-meta">{active ? 'Active filter' : 'Click to filter'}</div>
             </div>
           );
         })}
@@ -155,42 +190,44 @@ export default function QualityPage() {
           <div className="table-toolbar-right">
             <select className="form-select" style={{ maxWidth: 160 }} value={resultFilter} onChange={(e) => setResultFilter(e.target.value)} id="quality-filter">
               <option value="">All Results</option>
-              {RESULTS.map(r => <option key={r} value={r} style={{ textTransform: 'capitalize' }}>{r}</option>)}
+              {RESULTS.map((r) => <option key={r} value={r}>{RESULT_CONFIG[r].label}</option>)}
             </select>
-            <button className="btn btn-secondary btn-sm" onClick={load}>↻</button>
+            <button className="btn btn-secondary btn-sm btn-icon" onClick={load} title="Refresh"><RefreshCw size={14} /></button>
           </div>
         </div>
-        <table>
-          <thead><tr><th>Inspection #</th><th>Material</th><th>Inspector</th><th>Result</th><th>Qty Inspected</th><th>Pass / Fail</th><th>Date</th><th>Actions</th></tr></thead>
-          <tbody>
-            {loading ? [...Array(5)].map((_, i) => <tr key={i}><td colSpan={8}><div className="skeleton" style={{ height: 16 }} /></td></tr>) :
-              inspections.map((i) => {
-                const cfg = RESULT_CONFIG[i.result] || RESULT_CONFIG.pending;
-                return (
-                  <tr key={i.id}>
-                    <td><code style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--primary-light)' }}>{i.inspection_number}</code></td>
-                    <td>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{i.material_name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{i.mat_id}</div>
-                    </td>
-                    <td>{i.inspector_name || '—'}</td>
-                    <td><span className="badge" style={{ background: cfg.bg, color: cfg.color }}>{cfg.label}</span></td>
-                    <td style={{ fontFamily: 'var(--font-mono)' }}>{i.quantity_inspected || '—'}</td>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>
-                      <span style={{ color: 'var(--accent)' }}>✓{i.quantity_passed || 0}</span> / <span style={{ color: 'var(--danger)' }}>✗{i.quantity_failed || 0}</span>
-                    </td>
-                    <td>{i.inspected_at ? format(new Date(i.inspected_at), 'dd MMM yyyy') : <span style={{ color: 'var(--text-muted)' }}>Pending</span>}</td>
-                    <td>
-                      {canManage() && i.result === 'pending' && (
-                        <button className="btn btn-primary btn-sm" onClick={() => setUpdateModal(i)} id={`update-insp-${i.id}`}>Update Result</button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            {!loading && inspections.length === 0 && <tr><td colSpan={8} className="table-empty"><div className="table-empty-icon">🔬</div><div className="table-empty-text">No inspections</div></td></tr>}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>Inspection #</th><th>Material</th><th>Inspector</th><th>Result</th><th>Inspected</th><th>Pass / Fail</th><th>Date</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+            <tbody>
+              {loading ? [...Array(5)].map((_, i) => <tr key={i}><td colSpan={8}><div className="skeleton" style={{ height: 18 }} /></td></tr>) :
+                inspections.map((i) => {
+                  const cfg = RESULT_CONFIG[i.result] || RESULT_CONFIG.pending;
+                  return (
+                    <tr key={i.id}>
+                      <td><code className="font-mono" style={{ fontSize: 12, color: 'var(--primary-light)' }}>{i.inspection_number}</code></td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--text)' }}>{i.material_name}</div>
+                        <div className="font-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>{i.mat_id}</div>
+                      </td>
+                      <td>{i.inspector_name || '—'}</td>
+                      <td><span className="badge badge-dot" style={{ background: cfg.bg, color: cfg.color }}>{cfg.label}</span></td>
+                      <td className="font-mono tabular-nums">{i.quantity_inspected || '—'}</td>
+                      <td className="font-mono tabular-nums" style={{ fontSize: 12 }}>
+                        <span style={{ color: 'var(--accent)', fontWeight: 600 }}>{i.quantity_passed || 0}</span> / <span style={{ color: 'var(--danger)', fontWeight: 600 }}>{i.quantity_failed || 0}</span>
+                      </td>
+                      <td className="font-mono" style={{ fontSize: 12 }}>{i.inspected_at ? format(new Date(i.inspected_at), 'dd MMM yyyy') : <span className="text-muted">Pending</span>}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        {canManage() && i.result === 'pending' && (
+                          <button className="btn btn-primary btn-sm" onClick={() => setUpdateModal(i)} id={`update-insp-${i.id}`}>Record Result</button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              {!loading && inspections.length === 0 && <tr><td colSpan={8} className="table-empty"><div className="table-empty-icon"><ShieldCheck size={32} /></div><div className="table-empty-text">No inspections found</div></td></tr>}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {modal && <InspectionModal materials={materials} onClose={() => setModal(null)} onSaved={() => { setModal(null); load(); }} />}

@@ -16,7 +16,10 @@ const MATERIAL_ROLES = ['super_admin', 'org_admin', 'inventory_manager', 'materi
 const SIV_ROLES = ['super_admin', 'org_admin', 'inventory_manager', 'warehouse_manager', 'dtg_team'];
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
+router.get('/auth/config', authCtrl.getConfig);
 router.post('/auth/login', authCtrl.login);
+router.post('/auth/register', authCtrl.register);
+router.post('/auth/google', authCtrl.googleAuth);
 router.post('/auth/refresh', authCtrl.refresh);
 router.post('/auth/logout', authenticate, authCtrl.logout);
 router.get('/auth/me', authenticate, authCtrl.me);
@@ -61,6 +64,7 @@ router.put('/quality/inspections/:id', authenticate, authorize('super_admin', 'o
 
 // ─── Purchase Orders ─────────────────────────────────────────────────────────
 router.get('/purchase-orders', authenticate, mainCtrl.getAllPOs);
+router.post('/purchase-orders/from-low-stock', authenticate, authorize(...MANAGER_ROLES), auditLog('CREATE', 'purchase_order'), mainCtrl.createPOFromLowStock);
 router.get('/purchase-orders/:id', authenticate, mainCtrl.getPO);
 router.post('/purchase-orders', authenticate, authorize(...MANAGER_ROLES), auditLog('CREATE', 'purchase_order'), mainCtrl.createPO);
 router.put('/purchase-orders/:id', authenticate, authorize(...MANAGER_ROLES), auditLog('UPDATE', 'purchase_order'), mainCtrl.updatePO);
@@ -78,6 +82,7 @@ router.get('/sivs/:id', authenticate, sivCtrl.getOne);
 router.post('/sivs', authenticate, authorize(...SIV_ROLES), auditLog('CREATE', 'siv'), sivCtrl.create);
 router.put('/sivs/:id', authenticate, authorize(...SIV_ROLES), auditLog('UPDATE', 'siv'), sivCtrl.update);
 router.put('/sivs/:id/approve', authenticate, authorize(...ADMIN_ROLES), auditLog('UPDATE', 'siv'), sivCtrl.approve);
+router.put('/sivs/:id/reject', authenticate, authorize(...ADMIN_ROLES), auditLog('UPDATE', 'siv'), sivCtrl.reject);
 router.put('/sivs/:id/issue', authenticate, authorize(...SIV_ROLES), auditLog('UPDATE', 'siv'), sivCtrl.issue);
 router.delete('/sivs/:id', authenticate, authorize(...ADMIN_ROLES), auditLog('DELETE', 'siv'), sivCtrl.deleteSIV);
 

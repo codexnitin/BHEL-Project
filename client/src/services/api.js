@@ -1,18 +1,19 @@
 import axios from 'axios';
 
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || API_BASE_URL.replace(/\/api\/?$/, '');
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: API_BASE_URL,
   withCredentials: true,
 });
 
-// Attach token
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('accessToken');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-// Auto refresh on 401
 let isRefreshing = false;
 let queue = [];
 
@@ -23,7 +24,10 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && error.response?.data?.code === 'TOKEN_EXPIRED' && !original._retry) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => queue.push({ resolve, reject }))
-          .then((token) => { original.headers.Authorization = `Bearer ${token}`; return api(original); });
+          .then((token) => {
+            original.headers.Authorization = `Bearer ${token}`;
+            return api(original);
+          });
       }
       original._retry = true;
       isRefreshing = true;
@@ -39,7 +43,8 @@ api.interceptors.response.use(
       } catch (e) {
         queue.forEach((p) => p.reject(e));
         queue = [];
-        localStorage.clear();
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
         window.location.href = '/login';
       } finally {
         isRefreshing = false;
@@ -51,10 +56,11 @@ api.interceptors.response.use(
 
 export default api;
 
-// ─── Typed service functions ──────────────────────────────────────────────────
-
 export const authService = {
+  getConfig: () => api.get('/auth/config'),
   login: (data) => api.post('/auth/login', data),
+  register: (data) => api.post('/auth/register', data),
+  googleLogin: (credential) => api.post('/auth/google', { credential }),
   logout: (refreshToken) => api.post('/auth/logout', { refreshToken }),
   me: () => api.get('/auth/me'),
   updateProfile: (data) => api.put('/auth/profile', data),
@@ -107,6 +113,7 @@ export const purchaseOrderService = {
   getAll: (params) => api.get('/purchase-orders', { params }),
   getOne: (id) => api.get(`/purchase-orders/${id}`),
   create: (data) => api.post('/purchase-orders', data),
+  createFromLowStock: (material_id) => api.post('/purchase-orders/from-low-stock', { material_id }),
   update: (id, data) => api.put(`/purchase-orders/${id}`, data),
 };
 
@@ -152,6 +159,7 @@ export const sivService = {
   create: (data) => api.post('/sivs', data),
   update: (id, data) => api.put(`/sivs/${id}`, data),
   approve: (id) => api.put(`/sivs/${id}/approve`),
+  reject: (id, reason) => api.put(`/sivs/${id}/reject`, { reason }),
   issue: (id) => api.put(`/sivs/${id}/issue`),
   delete: (id) => api.delete(`/sivs/${id}`),
 };

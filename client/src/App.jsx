@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SocketProvider } from './context/SocketContext';
 import Layout from './components/layout/Layout';
 import LoginPage from './pages/auth/LoginPage';
 import DashboardPage from './pages/dashboard/DashboardPage';
@@ -27,11 +28,14 @@ import SIVPage from './pages/siv/SIVPage';
 
 const ProtectedRoute = ({ children, roles }) => {
   const { user, loading } = useAuth();
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg)' }}>
-      <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }} />
-    </div>
-  );
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg)' }}>
+        <div className="spinner" style={{ width: 32, height: 32, borderWidth: 3, color: 'var(--primary)' }} />
+        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Loading SMIMP workspace…</span>
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
   return children;
@@ -60,7 +64,7 @@ function AppRoutes() {
         <Route path="purchase-orders/:id" element={<PurchaseOrderDetailPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
-        <Route path="audit-logs" element={<AuditLogsPage />} />
+        <Route path="audit-logs" element={<ProtectedRoute roles={['super_admin', 'org_admin']}><AuditLogsPage /></ProtectedRoute>} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="settings/users" element={<ProtectedRoute roles={['super_admin', 'org_admin']}><UsersPage /></ProtectedRoute>} />
       </Route>
@@ -72,24 +76,28 @@ function AppRoutes() {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-        <Toaster
-          position="top-right"
-          toastOptions={{
-            style: {
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '13px',
-              fontFamily: 'var(--font-sans)',
-            },
-            success: { iconTheme: { primary: 'hsl(161,80%,44%)', secondary: 'white' } },
-            error: { iconTheme: { primary: 'hsl(0,85%,60%)', secondary: 'white' } },
-          }}
-        />
-      </BrowserRouter>
+      <SocketProvider>
+        <BrowserRouter>
+          <AppRoutes />
+          <Toaster
+            position="top-right"
+            toastOptions={{
+              duration: 3600,
+              style: {
+                background: 'var(--surface)',
+                color: 'var(--text)',
+                border: '1px solid var(--border-light)',
+                borderRadius: '12px',
+                fontSize: '13px',
+                fontWeight: 500,
+                boxShadow: 'var(--shadow-md)',
+              },
+              success: { iconTheme: { primary: '#10b981', secondary: '#ffffff' } },
+              error: { iconTheme: { primary: '#f43f5e', secondary: '#ffffff' } },
+            }}
+          />
+        </BrowserRouter>
+      </SocketProvider>
     </AuthProvider>
   );
 }
